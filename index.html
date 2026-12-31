@@ -36,6 +36,7 @@ button:active{transform:translateY(2px)}
 button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .primary{background:var(--go);color:var(--on);border-color:var(--go)}
 .zero{grid-column:2}
+.send{font-size:1.6rem;padding:12px;border-radius:12px;background:#0a7d32;color:#fff;text-decoration:none}
 </style>
 <main>
   <h1>Times Table Sprint</h1>
@@ -112,10 +113,14 @@ function finish(){
   save(r);
   const [a,b]=qs[n%qs.length];
   $('card').className='card';
-  $('card').innerHTML='<p>Time\'s up! You got</p><div class="big">'+n+'</div><p>First go today: '+r.first+'. Best: '+r.best+'<br>You stopped on '+a+' × '+b+' = '+a*b+'</p><button class="primary" id="again">Play again</button><button id="copy">Copy my score</button>';
+  $('card').innerHTML='<p>Time\'s up! You got</p><div class="big">'+n+'</div><p>First go today: '+r.first+'. Best: '+r.best+'<br>You stopped on '+a+' × '+b+' = '+a*b+'</p><button class="primary" id="again">Play again</button><a class="send" id="send">Send by iMessage</a><button id="copy">Copy my score</button>';
   $('again').onclick=start;
+  // Add the game's address when it is hosted somewhere friends can open, such as GitHub Pages.
+  const link=/^https?:$/.test(location.protocol)&&!/claude/.test(location.hostname)?' '+location.href:'';
+  const text='Times Table Sprint '+key+': I got '+n+' in 20 seconds. Can you beat it?'+link;
+  const apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  $('send').href='sms:'+(apple?'&':'?')+'body='+encodeURIComponent(text);
   $('copy').onclick=e=>{
-    const text='Times Table Sprint '+key+': I got '+n+' in 20 seconds. Can you beat it?';
     const fail=()=>{e.target.outerHTML='<p style="user-select:all">'+text+'</p>'};
     try{navigator.clipboard.writeText(text).then(()=>e.target.textContent='Copied',fail)}catch(x){fail()}
   };
