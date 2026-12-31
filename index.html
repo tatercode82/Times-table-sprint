@@ -1,0 +1,138 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}</style>
+<title>Times Table Sprint</title>
+<meta name="claude:search" content="A 20 second times tables game with the same questions for everyone each day. Type each answer on the number pad to move to the next sum. Looks like a squared maths exercise book. A daily multiplication quiz for practising tables up to 10.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
+<style>
+/* one narrow column: scoreline, big sum, keypad */
+:root{--paper:#f7faff;--grid:#d5e2f5;--ink:#17275c;--soft:#52618f;--key:#ffffff;--red:#d6324a;--green:#178a52;--go:#2446c7;--on:#ffffff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#101830;--grid:#1f2b4d;--ink:#eef2ff;--soft:#a5b2da;--key:#1b2644;--red:#ff6f81;--green:#4fd693;--go:#8aa4ff;--on:#0c1330;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#101830;--grid:#1f2b4d;--ink:#eef2ff;--soft:#a5b2da;--key:#1b2644;--red:#ff6f81;--green:#4fd693;--go:#8aa4ff;--on:#0c1330;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--paper) linear-gradient(var(--grid) 1px,transparent 1px) 0 0/26px 26px;color:var(--ink);font-family:Fredoka,ui-rounded,system-ui,sans-serif;font-weight:500;font-variant-numeric:tabular-nums;min-height:100vh;
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:26px 26px;
+padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:380px;margin:0 auto;padding-block:20px;display:flex;flex-direction:column;gap:14px;text-align:center}
+h1{font-size:1.7rem;margin:0}
+p{margin:0;color:var(--soft)}
+.row{display:flex;justify-content:space-between;font-size:1.25rem}
+.bar{height:10px;background:var(--grid);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--go)}
+.low i{background:var(--red)}
+.card{background:var(--key);border:2px solid var(--ink);border-radius:14px;padding:18px 10px;min-height:190px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.sum{font-size:3.6rem;font-weight:700;line-height:1.1}
+.ans{display:inline-block;min-width:2.2ch;border-bottom:4px solid var(--go);color:var(--go)}
+.big{font-size:4.5rem;font-weight:700;color:var(--green);line-height:1}
+.wrong{animation:shake .25s;border-color:var(--red)}
+.right{border-color:var(--green)}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@media (prefers-reduced-motion:reduce){.wrong{animation:none}}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button{font:inherit;font-size:1.6rem;padding:12px;border-radius:12px;border:2px solid var(--ink);background:var(--key);color:var(--ink);cursor:pointer;touch-action:manipulation;user-select:none}
+button:active{transform:translateY(2px)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.primary{background:var(--go);color:var(--on);border-color:var(--go)}
+.zero{grid-column:2}
+</style>
+<main>
+  <h1>Times Table Sprint</h1>
+  <p id="date"></p>
+  <div class="row"><span>Score: <b id="score">0</b></span><span><b id="time">20</b>s</span></div>
+  <div class="bar" id="bar"><i id="fill"></i></div>
+  <div class="card" id="card" aria-live="polite"></div>
+  <div class="pad" id="pad"></div>
+</main>
+<script>
+const SECONDS=20;
+const $=id=>document.getElementById(id);
+function dayKey(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+// The date is the seed, so every device builds the same list on the same day.
+function questionsFor(key){
+  let s=2166136261;
+  for(const c of key){s=Math.imul(s^c.charCodeAt(0),16777619)>>>0}
+  const rand=()=>{s=(s+0x6D2B79F5)>>>0;let t=Math.imul(s^(s>>>15),1|s);t^=t+Math.imul(t^(t>>>7),61|t);return((t^(t>>>14))>>>0)/4294967296};
+  const q=[];
+  for(let a=2;a<=10;a++)for(let b=2;b<=10;b++)q.push([a,b]);
+  for(let i=q.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[q[i],q[j]]=[q[j],q[i]]}
+  return q;
+}
+let key,qs,n,typed,playing=false,end,locked=false;
+const load=()=>{try{return JSON.parse(localStorage.getItem('tts-'+key))}catch(e){return null}};
+const save=v=>{try{localStorage.setItem('tts-'+key,JSON.stringify(v))}catch(e){}};
+function setDay(){
+  key=dayKey();
+  $('date').textContent='Questions for '+new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+function home(){
+  setDay();
+  const r=load();
+  $('card').innerHTML='<p>Get as many right as you can in 20 seconds.</p>'+(r?'<p>First go today: <b>'+r.first+'</b>. Best: <b>'+r.best+'</b></p>':'')+'<button class="primary" id="start">Start</button>';
+  $('start').onclick=start;
+}
+function start(){
+  if(locked)return;
+  setDay();qs=questionsFor(key);n=0;typed='';playing=true;
+  $('score').textContent=0;
+  end=performance.now()+SECONDS*1000;
+  show();tick();
+}
+function show(){
+  const [a,b]=qs[n%qs.length];
+  $('card').innerHTML='<div class="sum">'+a+' × '+b+' =<br><span class="ans" id="ans">&nbsp;</span></div>';
+}
+function tick(){
+  if(!playing)return;
+  const left=Math.max(0,end-performance.now());
+  $('time').textContent=Math.ceil(left/1000);
+  $('fill').style.width=(left/(SECONDS*10))+'%';
+  $('bar').classList.toggle('low',left<=5000);
+  if(left<=0)finish();else requestAnimationFrame(tick);
+}
+function press(d){
+  if(!playing||performance.now()>=end)return;
+  const card=$('card'),[a,b]=qs[n%qs.length],answer=String(a*b);
+  card.classList.remove('wrong','right');
+  if(d==='del')typed=typed.slice(0,-1);else typed+=d;
+  if(typed===answer){
+    n++;typed='';$('score').textContent=n;show();
+    card.classList.add('right');return;
+  }
+  $('ans').textContent=typed||'\u00a0';
+  if(typed.length>=answer.length){
+    void card.offsetWidth;card.classList.add('wrong');
+    typed='';$('ans').textContent='\u00a0';
+  }
+}
+function finish(){
+  playing=false;locked=true;
+  const old=load(),r={first:old?old.first:n,best:Math.max(n,old?old.best:0)};
+  save(r);
+  const [a,b]=qs[n%qs.length];
+  $('card').className='card';
+  $('card').innerHTML='<p>Time\'s up! You got</p><div class="big">'+n+'</div><p>First go today: '+r.first+'. Best: '+r.best+'<br>You stopped on '+a+' × '+b+' = '+a*b+'</p><button class="primary" id="again">Play again</button><button id="copy">Copy my score</button>';
+  $('again').onclick=start;
+  $('copy').onclick=e=>{
+    const text='Times Table Sprint '+key+': I got '+n+' in 20 seconds. Can you beat it?';
+    const fail=()=>{e.target.outerHTML='<p style="user-select:all">'+text+'</p>'};
+    try{navigator.clipboard.writeText(text).then(()=>e.target.textContent='Copied',fail)}catch(x){fail()}
+  };
+  setTimeout(()=>locked=false,900);
+}
+['1','2','3','4','5','6','7','8','9','0','del'].forEach(k=>{
+  const b=document.createElement('button');
+  b.textContent=k==='del'?'⌫':k;
+  if(k==='0')b.className='zero';
+  if(k==='del')b.setAttribute('aria-label','Delete');
+  b.addEventListener('pointerdown',e=>{e.preventDefault();press(k)});
+  b.addEventListener('click',e=>{if(e.detail===0)press(k)});
+  $('pad').appendChild(b);
+});
+addEventListener('keydown',e=>{
+  if(/^[0-9]$/.test(e.key))press(e.key);
+  else if(e.key==='Backspace')press('del');
+});
+home();
+</script>
